@@ -1,26 +1,180 @@
 # 第7回 解答
 
+## 演習の準備（local のVS Codeで第7回の準備をしたい
+
+1. VS CodeにDev Containers拡張機能を用意する
+2. コマンドパレットから`Dev Containers: Reopen in Container`を実行する 
+3. コマンドパレットから`Developer: Reload Window`を実行する
+
+### VS Codeを開き直したりしたらすること
+
+VS Codeやターミナルを開き直しても、AWSのリソースやTerraformのstateは消えない。ただし、ターミナルの現在位置と`export AWS_PROFILE=...`の設定は引き継がれないことがある。次の順で確認する。
+
+1. 新しいターミナルを開き、Terraformのディレクトリへ移動
+
+```bash
+cd /workspaces/aie-exercises/simplechat/terraform
+```
+`terraform output`はTerraformの設定とstateがあるこのディレクトリで実行する。
+
+2. AWSプロファイルを、このターミナルで使うよう設定
+
+```bash
+export AWS_PROFILE=lecture-practical-ai-engineering
+```
+
+`export`は環境変数を設定する。新しいターミナルを開くたびに実行。ログイン期限切れのエラーが出た場合だけ、次のコマンドで再ログインします。
+
+```bash
+aws sso login --use-device-code --profile lecture-practical-ai-engineering
+```
+
+3. APIのURLを取得して確認する
+
+```bash
+terraform output -raw chat_api_endpoint
+```
+
+`terraform output`はstateに保存された出力値を読み、`-raw`はURLを引用符などで囲まずに表示する。`https://...`のURLが表示されることを確認。`Backend initialization required`と出た場合は、このディレクトリで`terraform init -backend-config=backend.hcl`を実行してからやり直す。
+
+4. ログインなしのAPI呼び出しを確認
+
+```bash
+curl -i -X POST "$(terraform output -raw chat_api_endpoint)" \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"hello","conversationHistory":[]}'
+```
+
+- `curl`はHTTPリクエストを送る。`-i`はHTTPステータスとヘッダーを表示し、`-X POST`はPOSTリクエストを指定
+- `-H`は「本文はJSON形式」と伝え、`-d`は送信するJSON本文を指定
+- この呼び出しにはログイン情報がないため、`401`が返れば確認成功。これはLambdaを呼び出さないので、Lambdaログは出ない
+
+### AWSの準備
+
+・STEP 1　でやったこと
+1. Vs Codeのターミナルで`aws configure sso --use-device-code`を実行する
+2. problem.mdの手順に従って「表示される質問」に対応する「入力する値」を入れていく
+3. 途中でブラウザが開くので、 Then enter the code: の後に続くコードがブラウザに表示されているものと同じであることを確認して、ブラウザ側の「確認して続行」→「アクセスを許可」と進む
+4. Vs Codeのターミナルに`aws configure list-profiles`を入力して[`lecture-practical-ai-engineering`]が戻るか確認する　※戻るならプロファイルの設定はできている
+5. Vs Codeで`aws sts get-caller-identity --profile lecture-practical-ai-engineering`を実行し、JSONでアカウントが戻ってくるならログインできているってことらしい
+6. Vs Codeで`export AWS_PROFILE=lecture-practical-ai-engineering`を実行し、以降このプロファイルを使うようにする
+7. `aws bedrock-runtime converse --model-id us.amazon.nova-lite-v1:0 --messages '[{"role":"user","content":[{"text":"Hello"}]}]' --query 'output.message.content[0].text' --output text` を実行して返事が戻ってくるのを確認
+
+・STEP 2　でやったこと
+1. リポジトリ直下で`./simplechat/scripts/setup-state-bucket.sh`を実行
+2. `cd simplechat/frontend`を実行　※ディレクトリを移動する
+3. `npm ci`を実行　※ビルドに必要な部品をインストール
+4. `npm run build`を実行　※画面をビルドする
+5. `cd ../terraform`を実行 ※terraformを実行するディレクトリへ移動
+
+・STEP 3
+
+・作業に入る前に
+第7回のproblem.mdに、
+- `backend.hcl` にはアカウント ID が含まれます。`.gitignore` で、Git に入らないようにしてあります
+とあるが、これは`simplechat/.gitignore`のことを指している リポジトリ直下の`.gitignore`のことではない
+
+※ VS Codeやターミナルを開き直した後の復帰手順は、上の「VS Codeを開き直した後にSTEP 5へ戻る」を参照
+
+
+1. `cp terraform.tfvars.example terraform.tfvars`を実行し、`simplechat/terraform` に、設定値のファイルを作る
+2. `terraform.tfvars`を開く
+3. `allowed_account_ids`について、コメントアウトを解除した上`aws sts get-caller-identity --profile lecture-practical-ai-engineering`の戻り値におけるAccountの値に置き換える
+4. `allowed_emails` の `you@example.com`について、`aws sts get-caller-identity --profile lecture-practical-ai-engineering`の戻り値にあるメールアドレスに書き換える
+
+※ `Error loading SSO Token`や`token has expired`が出た場合は、`aws sso login --use-device-code --profile lecture-practical-ai-engineering`を実行して再度認証する
+
+5. `terraform init -backend-config=backend.hcl`	を実行する　※ダウンロード中に通信エラーになることがあるが、焦らず再実行すればOK
+6. `terraform fmt -check`を実行する　※Terraform の書式を確認する　これは何も出ないのが正常
+7. `terraform validate`を実行する　※Terraform の設定が文法的に正しく、設定同士に矛盾がないかを確認 `Success! The configuration is valid.`と出れば正常
+8. `terraform plan -out=day7.tfplan`を実行する
+
+・STEP 4
+1. `terraform apply day7.tfplan`を実行する　※`no-reply@verificationemail.com`より、Your username is "設定したmail address" and temporary password is "設定された仮パスワード"　が設定したmail addressに送られてくる
+2. `terraform output`を実行する ※ここで表示される`cloudfront_url`がアプリのurlらしい
+
+・STEP 5
+1. `cloudfront_url`にアクセスし、設定したメールアドレス、設定された仮パスワードでログイン、本パスワードを任意に設定する
+2. `Bedrock LLM チャットボット`のページにて会話ができることを確認する
+3. `curl -i -X POST "$(terraform output -raw chat_api_endpoint)" -H 'Content-Type:application/json' -d '{"message":"hello","conversationHistory":[]}'` を実行　401認証エラーになることを確認
+4. `aws logs tail "/aws/lambda/$(terraform output -raw chat_lambda_function_name)" --since 10m --filter-pattern '?"Using model" ?"Bedrock response" ?REPORT'`を実行する
+
 ## 演習
 
 <!-- アカウント ID・メールアドレス・トークン・パスワード・画面の URL は書かないでください。`aws sts get-caller-identity` の `Arn` にはメールアドレスが含まれるので貼りません。plan は、problem.md の STEP 3 の手順 5 のコマンド（`terraform show -no-color day7.tfplan | sed ...`）の結果から貼ります。終わらなかった STEP は、空欄のままでかまいません。 -->
 
 - STEP 3 の plan の最後の行：
+	`Plan: 36 to add, 0 to change, 0 to destroy.`
+
 - STEP 3 の plan のうち、`aws_lambda_function.chat` のブロック（`# aws_lambda_function.chat will be created` の行から、対応する `}` まで）：
 
 ```text
+# aws_lambda_function.chat will be created
+  + resource "aws_lambda_function" "chat" {
+      + architectures                  = (known after apply)
+      + arn                            = (known after apply)
+      + code_sha256                    = (known after apply)
+      + filename                       = "./.build/chat_lambda.zip"
+      + function_name                  = "simplechat-chat"
+      + handler                        = "index.lambda_handler"
+      + id                             = (known after apply)
+      + invoke_arn                     = (known after apply)
+      + last_modified                  = (known after apply)
+      + memory_size                    = 128
+      + package_type                   = "Zip"
+      + publish                        = false
+      + qualified_arn                  = (known after apply)
+      + qualified_invoke_arn           = (known after apply)
+      + region                         = "us-east-1"
+      + reserved_concurrent_executions = -1
+      + response_streaming_invoke_arn  = (known after apply)
+      + role                           = (known after apply)
+      + runtime                        = "python3.14"
+      + signing_job_arn                = (known after apply)
+      + signing_profile_version_arn    = (known after apply)
+      + skip_destroy                   = false
+      + source_code_hash               = "brxEawySDbKyPxuBaYHMWxOTTst568fAsfmeVyulcu0="
+      + source_code_size               = (known after apply)
+      + tags_all                       = {
+          + "Environment" = "Dev"
+          + "ManagedBy"   = "Terraform"
+          + "Project"     = "simplechat"
+        }
+      + timeout                        = 30
+      + version                        = (known after apply)
 
+      + environment {
+          + variables = {
+              + "MODEL_ID"                = "us.amazon.nova-lite-v1:0"
+              + "SHARED_BEDROCK_ROLE_ARN" = "arn:aws:iam::801829805030:role/simplechat-shared-bedrock"
+            }
+        }
+
+      + ephemeral_storage (known after apply)
+
+      + logging_config (known after apply)
+
+      + tracing_config (known after apply)
+    }
 ```
 
 - STEP 4 の apply の最後の行：
+	`website_bucket_name = "simplechat-web-26bd6f64ca54c45ba051c097d5"`
 - STEP 4 の `cloudfront_distribution_id`：
+	`cloudfront_distribution_id = "ETGHMJ34EKGV3"`
+
 - STEP 5 のログイン前の API の結果（`curl` の 1 行目）：
+	HTTP/2 401 
 - STEP 5 の Lambda のログ（STEP 5 の手順 7 のコマンドで表示された行）：
 
 ```text
-
+2026-12-02T21:22:03.090000+00:00 2026/12/02/[$LATEST]9eb6c2b4bcca4236921269717870e407 Using model: us.amazon.nova-lite-v1:0
+2026-12-02T21:22:04.061000+00:00 2026/12/02/[$LATEST]9eb6c2b4bcca4236921269717870e407 Bedrock response: {"output": {"message": {"content": [{"text": "おはようございます！今日も素晴らしい一日になりますように。何かお手伝いできることはありますか？朝の時間を有効に使って、目標や計画を立てるのもいいかもしれませんね。楽しい一日をお過ごしください！"}], "role": "assistant"}}, "stopReason": "end_turn", "usage": {"inputTokens": 4, "outputTokens": 55, "totalTokens": 59, "cacheReadInputTokenCount": 0, "cacheWriteInputTokenCount": 0}}
+2026-12-02T21:22:04.071000+00:00 2026/12/02/[$LATEST]9eb6c2b4bcca4236921269717870e407 REPORT RequestId: e4443fd9-9eb9-4bce-97e7-38694c83548b  Duration: 990.00 ms     Billed Duration: 990 ms Memory Size: 128 MB     Max Memory Used: 90 MB
 ```
 
 - 気づき・疑問：
+STEP 1~5までproblem.mdの手順に沿って進めることはできたものの、全体の構成・仕組みはまだ理解しきれていない。とはいえ、STEP 5においては、ログイン済み画面からの質問と、認証なしのAPI呼び出しでは処理経路が異なることを学んだ。認証なしのcurlは401になり、Lambdaは実行されない。一方、ログイン後の質問ではLambdaが動き、その実行記録がCloudWatch Logsに残る。aws logs tailは質問を送るコマンドではなく、保存済みの記録を探すコマンドで、--since 10mは実行時点から10分前までを対象にするようだ。初回実行においては、手順を確認したり、記録したりしている間に10分が経過してしまったようで、何も出力されずとても混乱した。また、STEP 5の手順7、`aws logs tail "/aws/lambda/$(terraform output -raw chat_lambda_function_name)" --since 10m --filter-pattern '?"Using model" ?"Bedrock response" ?REPORT'`の実行における、「Lambdaのログ」とは何か、実行して表示された出力全体を貼れば良いのか？など判断に困った。
 
 ## 宿題
 
