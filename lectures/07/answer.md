@@ -23,7 +23,7 @@ cd /workspaces/aie-exercises/simplechat/terraform
 export AWS_PROFILE=lecture-practical-ai-engineering
 ```
 
-`export`は環境変数を設定する。新しいターミナルを開くたびに実行。ログイン期限切れのエラーが出た場合だけ、次のコマンドで再ログインします。
+`export`は環境変数を設定する。新しいターミナルを開くたびに実行。ログイン期限切れのエラーが出た場合だけ、次のコマンドで再ログインする。
 
 ```bash
 aws sso login --use-device-code --profile lecture-practical-ai-engineering
@@ -33,21 +33,23 @@ aws sso login --use-device-code --profile lecture-practical-ai-engineering
 
 ```bash
 terraform output -raw chat_api_endpoint
+
+↓ こっちの方が好みかもしれない
+
+printf 'chat_api_endpoint: %s\n' "$(terraform output -raw chat_api_endpoint)"
 ```
 
-`terraform output`はstateに保存された出力値を読み、`-raw`はURLを引用符などで囲まずに表示する。`https://...`のURLが表示されることを確認。`Backend initialization required`と出た場合は、このディレクトリで`terraform init -backend-config=backend.hcl`を実行してからやり直す。
+chat_api_endpoint は、チャットの質問を送るAPI の URLです。画面の裏側で使われる。ターミナルから直接呼ぶ場合もこちらを使う。ログイン情報なしで呼ぶと、演習のとおり 401 が返る。
 
-4. ログインなしのAPI呼び出しを確認
+4. APIのcloudfront_urlを取得する
 
 ```bash
-curl -i -X POST "$(terraform output -raw chat_api_endpoint)" \
-  -H 'Content-Type: application/json' \
-  -d '{"message":"hello","conversationHistory":[]}'
+terraform output -raw cloudfront_url
+↓
+printf 'cloudfront_url: %s\n' "$(terraform output -raw cloudfront_url)"
 ```
+`terraform output`はstateに保存された出力値を読み、`-raw`はURLを引用符などで囲まずに表示する。`https://...`のURLが表示されることを確認。`Backend initialization required`と出た場合は、このディレクトリで`terraform init -backend-config=backend.hcl`を実行してからやり直す。
 
-- `curl`はHTTPリクエストを送る。`-i`はHTTPステータスとヘッダーを表示し、`-X POST`はPOSTリクエストを指定
-- `-H`は「本文はJSON形式」と伝え、`-d`は送信するJSON本文を指定
-- この呼び出しにはログイン情報がないため、`401`が返れば確認成功。これはLambdaを呼び出さないので、Lambdaログは出ない
 
 ### AWSの準備
 
@@ -93,10 +95,18 @@ curl -i -X POST "$(terraform output -raw chat_api_endpoint)" \
 1. `terraform apply day7.tfplan`を実行する　※`no-reply@verificationemail.com`より、Your username is "設定したmail address" and temporary password is "設定された仮パスワード"　が設定したmail addressに送られてくる
 2. `terraform output`を実行する ※ここで表示される`cloudfront_url`がアプリのurlらしい
 
+### Webアプリを動かしてみる
+
 ・STEP 5
 1. `cloudfront_url`にアクセスし、設定したメールアドレス、設定された仮パスワードでログイン、本パスワードを任意に設定する
 2. `Bedrock LLM チャットボット`のページにて会話ができることを確認する
 3. `curl -i -X POST "$(terraform output -raw chat_api_endpoint)" -H 'Content-Type:application/json' -d '{"message":"hello","conversationHistory":[]}'` を実行　401認証エラーになることを確認
+
+	・3. のコマンドの意味が知りたい
+	- `curl`はHTTPリクエストを送る。`-i`はHTTPステータスとヘッダーを表示し、`-X POST`はPOSTリクエストを指定
+	- `-H`は「本文はJSON形式」と伝え、`-d`は送信するJSON本文を指定
+	- この呼び出しにはログイン情報がないため、`401`が返れば確認成功。これはLambdaを呼び出さないので、Lambdaログは出ない
+
 4. `aws logs tail "/aws/lambda/$(terraform output -raw chat_lambda_function_name)" --since 10m --filter-pattern '?"Using model" ?"Bedrock response" ?REPORT'`を実行する
 
 ## 演習
@@ -173,7 +183,7 @@ curl -i -X POST "$(terraform output -raw chat_api_endpoint)" \
 2026-12-02T21:22:04.071000+00:00 2026/12/02/[$LATEST]9eb6c2b4bcca4236921269717870e407 REPORT RequestId: e4443fd9-9eb9-4bce-97e7-38694c83548b  Duration: 990.00 ms     Billed Duration: 990 ms Memory Size: 128 MB     Max Memory Used: 90 MB
 ```
 
-- 気づき・疑問：
+- 気づき・疑問：<br>
 STEP 1~5までproblem.mdの手順に沿って進めることはできたものの、全体の構成・仕組みはまだ理解しきれていない。とはいえ、STEP 5においては、ログイン済み画面からの質問と、認証なしのAPI呼び出しでは処理経路が異なることを学んだ。認証なしのcurlは401になり、Lambdaは実行されない。一方、ログイン後の質問ではLambdaが動き、その実行記録がCloudWatch Logsに残る。aws logs tailは質問を送るコマンドではなく、保存済みの記録を探すコマンドで、--since 10mは実行時点から10分前までを対象にするようだ。初回実行においては、手順を確認したり、記録したりしている間に10分が経過してしまったようで、何も出力されずとても混乱した。また、STEP 5の手順7、`aws logs tail "/aws/lambda/$(terraform output -raw chat_lambda_function_name)" --since 10m --filter-pattern '?"Using model" ?"Bedrock response" ?REPORT'`の実行における、「Lambdaのログ」とは何か、実行して表示された出力全体を貼れば良いのか？など判断に困った。
 
 ## 宿題
@@ -181,10 +191,72 @@ STEP 1~5までproblem.mdの手順に沿って進めることはできたもの�
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
 - どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
-- やったこと：
+
+### 基礎 の記録
+
+- やったこと：<br>
+	1. cloudfront_url よりログイン
+	2. Bedrock LLM チャットボットに対し、「おはようございます」とごく短い文章を送る
+	3. 回答が戻ることを確認後、ターミナルで`aws logs tail "/aws/lambda/$(terraform output -raw chat_lambda_function_name)" --since 10m --filter-pattern '?"Using model" ?"Bedrock response" ?REPORT'`を実行
+	4. 出力されたlambda ログから読み取り、以下のように記録
+
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
+	- 動作
+	
+	| 項目| 内容| 意味|
+	|---|---|---|
+	| Using model| us.amazon.nova-lite-v1:0| 使ったモデル名|
+	| inputTokens| 4| 入力トークン数|
+	| outputTokens| 55| 出力トークン数|
+	| Duration| 990.00 ms| 関数の実行にかかった時間|
+	| ログ時刻（UTC）| 2026-12-02T21:22:04.061000+00:00| 質問が処理された時刻|
+
+	- 公開範囲
+
+	| 項目| 状況|
+	|---|---|
+	| Web アプリ| cloudfront_url を知っていればログイン画面を開ける|
+	| ログイン| allowed_emails に登録されたメールアドレスだけがログイン可能|
+	| サインアップ| ログイン画面にはCreate Accountがなく、新規サインアップは不可 仮に増やすなら、管理者が allowed_emails の末尾に追加し、plan(STEP 3)とapply(STEP 4)を実行してやる必要がある|
+	| API| APIのURLには chat_api_endpoint でアクセス可能ではあるが、ログインなしのリクエストでは`401`になる|
+
+	- 構成 ※ 回答を生成しているモデルを除き、terraform state listにて確認
+
+	| 役割| リソース|
+	|---|---|
+	| 画面の配信| aws_cloudfront_distribution.website|
+	| 画面ファイルの保存| aws_s3_bucket.website, aws_s3_object.config_js, aws_s3_object.index_html, aws_s3_object.frontend|
+	| 認証| aws_cognito_user_pool.chatbot, aws_cognito_user_pool_client.chatbot, aws_cognito_user.allowed[0]|
+	| APIの入口| aws_api_gateway_rest_api.chatbot, aws_api_gateway_resource.chat, aws_api_gateway_method.chat_post, aws_api_gateway_authorizer.cognito, aws_api_gateway_integration.chat_post, aws_api_gateway_deployment.chatbot, aws_api_gateway_stage.prod|
+	| アプリの処理| aws_lambda_function.chat|
+	| 回答の生成| Amazon Bedrock（モデルID: us.amazon.nova-lite-v1:0）|
+	| ログ| aws_cloudwatch_log_group.chat_lambda|
+
+	- 月額試算　※ STEP 5のログを参照
+
+	| 項目| 内容|
+	|---|---|
+	| 月当たり利用数| 20,000回 （利用者100人 × 1日10回 × 20日）|
+	| 入出力トークン数| "inputTokens": 4, "outputTokens": 55, "totalTokens": 59|
+	| 入力・出力単価（1,000トークンあたり）| 入力：$0.00006、出力：$0.00024　※1|
+	
+	※1 us.amazon.nova-lite-v1のトークンあたり単価については、公式チャットbotの案内「参考料金: 以前の情報では、Nova Lite の料金は入力トークン1,000あたり $0.00006、出力トークン1,000あたり $0.00024 です。」に基づく　現在のNova Lite v1(us.amazon.nova-lite-v1:0)の単価は確認できなかった
+
+	よって、以下のようになる
+
+	- 入力：20,000 × 4 ÷ 1,000 * $0.00006 = $0.0048
+	- 出力：20,000 × 55 ÷ 1,000 * $0.00024 = $0.264
+	- 合計:$0.2688(約 $0.27/月)
+
+	また、この試算は毎回の質問がログの1回分と同じトークン数だと仮定した推論料金だけで、会話履歴や他のAWSサービス料金は含まず
+
 - AI ツールを使った箇所と、自分で確かめた範囲：
+	Copilot Chatに、Lambdaログの項目、公開範囲・構成の整理、月額試算の計算方法について相談しながら進めた。自分では、Web画面から質問して回答が返ること、ログのモデルID・トークン数・実行時間、ログインなしのAPI呼び出しが401になることを確認した。上述の通りではあるが、Nova Lite v1(us.amazon.nova-lite-v1:0)の料金単価は公式チャットbotの過去の参考情報を用いた。当該モデルの正確な現行価格は確認できていない。
+
 - 気づき・疑問：
+	今回の仮定と参考単価による推論費用だけを見ると、1ドル＝160円として換算しても月50円にもならない。企業全体の費用や、チャットbot導入が得かどうかまでは分からないものの、各企業が自社の問い合わせ窓口における初手の対応を、人間の担当者からチャットbotへの置き換えを推進しているのも合点がいくなと思った。一方、チャットbotが顧客体験の入口となることから、その出来栄えが企業価値に直結する部分もあると考えると、その品質は「とりあえずチャットbotを実装しました」では済まないような気がする。
+	とはいえ、実際の費用や利用数は業態によって異なり、法改正や情勢の変化で問い合わせ数も大きく上下しうる。企業はこうした変動をどう扱っているのだろうかという疑問はある。
+
 
 ### 実装 の記録
 
