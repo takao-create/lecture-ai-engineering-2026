@@ -156,7 +156,7 @@ printf 'cloudfront_url: %s\n' "$(terraform output -raw cloudfront_url)"
       + environment {
           + variables = {
               + "MODEL_ID"                = "us.amazon.nova-lite-v1:0"
-              + "SHARED_BEDROCK_ROLE_ARN" = "arn:aws:iam::801829805030:role/simplechat-shared-bedrock"
+              + "SHARED_BEDROCK_ROLE_ARN" = "arn:aws:iam::<ACCOUNT_ID>:role/simplechat-shared-bedrock"
             }
         }
 
