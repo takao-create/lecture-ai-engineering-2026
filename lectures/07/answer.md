@@ -156,7 +156,7 @@ printf 'cloudfront_url: %s\n' "$(terraform output -raw cloudfront_url)"
       + environment {
           + variables = {
               + "MODEL_ID"                = "us.amazon.nova-lite-v1:0"
-              + "SHARED_BEDROCK_ROLE_ARN" = "arn:aws:iam::801829805030:role/simplechat-shared-bedrock"
+              + "SHARED_BEDROCK_ROLE_ARN" = "arn:aws:iam::<ACCOUNT_ID>:role/simplechat-shared-bedrock"
             }
         }
 
@@ -190,7 +190,7 @@ STEP 1~5までproblem.mdの手順に沿って進めることはできたもの�
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
+- どこまで進んだか：発展1
 
 ### 基礎 の記録
 
@@ -300,11 +300,11 @@ STEP 1~5までproblem.mdの手順に沿って進めることはできたもの�
 	- 変更後：Nova 2 Lite(us.amazon.nova-2-lite-v1:0) ※文頭の"\"は見出し扱いを避けるため付与したもの<br>
 	\### **運動会における徒競走で、ゴール直前で4位の人を抜いた場合、あなたは何位でゴールしたのでしょうか？**\n\nこの問題の答えは、**3位**です。\n\n#### **理由と説明**\n\n1. **競走における順位の考え方**\n   - 競走では、**先頭にいる人が1位、2番目が2位、3番目が3位、4番目が4位**となります。\n   - 「4位の人を抜く」ということは、その4位の人より先にゴールするということになります。\n\n2. **「4位の人を抜く」とは？**\n   - ゴール直前で「4位の人を抜いた」ということは、あなたはその時点で4位だった人よりも速くゴールしたことを意味します。\n   - つまり、あなたはその4位の人を「5位から4位に」ならした（または4位だった人を抜いて、その位置にいた人を追い越した）ことになります。\n\n3. **順位の変化**\n   - 仮に、ゴール直前の順位が以下のようだったとします（前から順に記載）：\n     - 1位：Aさん  \n     - 2位：Bさん  \n     - 3位：Cさん  \n     - 4位：Dさん（あなた）  \n     - 5位：Eさん  \n   - あなたがDさん（4位）を抜いたとすると、あなたの順位は**3位**になります。\n   - 具体的には、ゴール直前でCさん（3位）を抜いたことになります（もしCさんがあなたを妨げなかったと仮定して）。\n\n4. **結論**\n   - したがって、**「ゴール直前で4位の人を抜くことができた」**ということは、**あなた自身がその時点で5位だった可能性もありますし、4位だった可能性もあります**が、結果として、**その人を抜いて3位になる**ことになります。\n   - （もしあなたがもともと4位だった場合、4位の人を抜くことはできません。なので、あなたがもともと5位で、その人を抜いて4位から3位への昇位という解釈が適切です。）\n\n> ✅ **答え：3位でゴールしました。**\n\n---\n\n### 追加の補足\n\n- このような問題は「論理パズル」の一種で、**「抜く」という行為が現在の順位
 
-	- 結果と感想
+	- 結果と感想：<br>
 	Nova Lite v1と比較して、Nova 2 Liteは説明がずっと長い上、順位の説明も矛盾している。また、正答は4位である問題に対して「4位の人を抜いたなら3位」という誤りについては両モデルとも同じである。どちらも【会話をクリア】した後に全く同じ質問をしたにも関わらず、変更前は"inputTokens": 30, 変更後は"inputTokens": 74 と値が異なっていた。この差はmodelのトークナイザーの違いによる分割・計上のされかたの違いによって生じている可能性がある。
 	まとめとして、今回のNova Lite v1 を Nova 2 Lite に置き換えた試行においては、入力が30から74、出力が42から512トークンに増え、stopReasonもmax_tokensにより途中で切れており、実行時間も長かったことが確認された。
 
-- 戻し方と、戻した結果：
+- 戻し方と、戻した結果：<br>
 	1. simplechat/terraform/terraform.tfvarsにおける、model_id = "us.amazon.nova-2-lite-v1:0" を "us.amazon.nova-lite-v1:0" と書き換え保存
 	2. ターミナルで`terraform plan -out=day7.tfplan`を実行し、差分を確認<br>
 		model_id = "us.amazon.nova-2-lite-v1:0" -> "us.amazon.nova-lite-v1:0"
@@ -344,14 +344,111 @@ STEP 1~5までproblem.mdの手順に沿って進めることはできたもの�
 
 ### 発展1 の記録
 
+- 変更前の確認・準備
+
+	1. `terraform output model_id`を実行し、現在のモデルIDを確認する
+		"us.amazon.nova-lite-v1:0"
+
+	2. 環境変数にGEMINI_API_KEYをセット
+		- Codespaces
+		 	test -n "$GEMINI_API_KEY" && echo "API key is set"
+
+		- VsCode
+			1. cd /workspaces/aie-exercises
+			2. set -a # 自動エクスポートを有効化
+			3. source .env
+			4. set +a # 元に戻す
+			5. test -n "$GEMINI_API_KEY" && echo "GEMINI_API_KEY is set"
+
+	3. problem.md の Gemini API に接続する手順 に基づき以下を実行
+
+		```bash
+		curl -s "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent" \
+  		-H "x-goog-api-key: $GEMINI_API_KEY" -H "Content-Type: application/json" \
+  		-d '{"contents":[{"role":"user","parts":[{"text":"桃太郎の話を3行で教えて"}]}]}' 
+		```
+	4. `aws sts get-caller-identity`を実行し、AWSアカウントを確認する
+		JSON形式でアカウント情報が確認できるなら、OK
+
+	5. 作成前の確認として、`aws secretsmanager describe-secret --secret-id simplechat/gemini-api-key --query Name --output text`を実行する
+		当たり前だが現時点ではgemini-api-keyが無いので、ResourceNotFoundExceptionが戻る
+
+	6. index.py, lambda.tf, terraform.tfvarsを変更する
+		- `simplechat/lambda/index.py`
+    		- Gemini API用に、会話履歴を `contents` 形式に変換した。会話履歴の `assistant` は、Geminiへ送るとき `model` に変換した。
+    		- `urllib.request` でGemini APIへPOSTし、APIキーはSecrets Managerから取得するようにした。
+    		- Geminiの応答から `candidates[0].content.parts[0].text` を読み取るようにした。
+		- `simplechat/terraform/lambda.tf`
+    		- Secrets Managerのシークレットを名前で参照し、Lambdaにその値を読むIAM権限を追加した。
+    		- シークレットのARNをLambdaの環境変数に渡すようにした。APIキーの値はTerraformに渡していない。
+  		- `simplechat/terraform/terraform.tfvars`
+    		- `model_id` を `us.amazon.nova-lite-v1:0` から `gemini-3.5-flash-lite` に変更した。
+	
+	7. `terraform show day7.tfplan`を実行する
+		Plan: 1 to add, 1 to change, 0 to destroy.
+
+		Changes to Outputs:
+		~ model_id                   = "us.amazon.nova-lite-v1:0" -> "gemini-3.5-flash-lite"
+
+	8. `terraform apply day7.tfplan`を実行する
+	
 <!-- 発展1 まで進んだら書きます。API キーは書きません。 -->
 
 - 接続先と、使ったモデル：
-- API の仕様（認証・リクエストとレスポンスの形）：
-- API キーの渡し方：
-- 観測した失敗と、その原因・修正の根拠：
-- 動作の結果（Lambda のログなど）：
+	- 接続先：https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent
+	- 使ったモデル：gemini-3.5-flash-lite
+	- 利用の制限：無料枠では一部モデルへのアクセスに制限があるとのこと [`Gemini Developer API pricing`](https://aistudio.google.com/docs/pricing)
+- API の仕様（認証・リクエストとレスポンスの形）：<br>
+	- 認証：-H "x-goog-api-key: $GEMINI_API_KEY"　の形でHTTPヘッダーで送っている
+	- リクエスト：-d '{"contents":[{"role":"user","parts":[{"text":"桃太郎の話を3行で教えて"}]}]}　の形のJSON
+	- レスポンス：candidates[0].content.parts[0].text
+- API キーの渡し方：<br>
+	- 直接テストでの方法
+		上の変更前の確認・準備の通り、環境変数にセットする形でGEMINI_API_KEYを渡す
+	- Lambdaにおける方法
+		Lambdaが環境変数でシークレットのARNを受け取り、Secrets Managerからキーを取得する
+- 観測した失敗と、その原因・修正の根拠：<br>
+	- 上の変更前の確認・準備のbash curl -s... を実行した結果、成功のレスポンスを観測しており、429などの利用制限エラーは観測していない
+- 動作の結果（Lambda のログなど）：<br>
+	2026-12-05T08:17:24.282000+00:00 2026/12/05/[$LATEST]08afb6b5dddb48849e1a741beef52f85 Using model: gemini-3.5-flash-lite
+	2026-12-05T08:17:27.126000+00:00 2026/12/05/[$LATEST]08afb6b5dddb48849e1a741beef52f85 Bedrock response: {"candidates": [{"content": {"parts": [{"text": "あなたは**4位**でゴールしました。\n\n解説：\n4位の人を抜いたということは、その人が走っていた「4位の位置」をごぼう抜きして自分がそこに入ったということなので、あなたの順位は4位になります。（抜かれた人は5位になります）", "thoughtSignature": "EqMBCqABAVjVB3uMPK4uYvqbwuxC61uSmpSMgszZeC4lhL7qL8v8BiCN5Vf8kWPS+dYmdYOMnCkdeVxa5Y5PdZc267CiryU/KDdzjiDeXqAGH0MhQlcbaxPC+pFlIqSQ7Cu1b7N8sDD0bN8x8PlmL0GcU2STlEBMJse45IXKY8CWY1sy7HKMor9tqfdBLuii37a8DTCHO8aoVwjVgmeKbcd9cr1dAw=="}], "role": "model"}, "finishReason": "STOP", "index": 0}], "usageMetadata": {"promptTokenCount": 30, "candidatesTokenCount": 57, "totalTokenCount": 87, "promptTokensDetails": [{"modality": "TEXT", "tokenCount": 30}], "serviceTier": "standard"}, "modelVersion": "gemini-3.5-flash-lite", "responseId": "lcgTa_GXCcuo5NoPtcu8-A4"}
+	2026-12-05T08:17:27.143000+00:00 2026/12/05/[$LATEST]08afb6b5dddb48849e1a741beef52f85 REPORT RequestId: 285785b8-f118-4c52-b58d-ea5668ee8476  Duration: 4603.99 ms     Billed Duration: 4930 ms        Memory Size: 128 MB     Max Memory Used: 92 MB  Init Duration: 325.72 ms
+
 - 元に戻した結果（発展2 に進む場合。plan の最後の行と、ログの `Using model:`）：
+
+	1. 最新のcommitはGemini APIを使うようになっているので、index.py, lambda.tfだけを変更前のcommitの状態に戻す
+		`git restore --source=HEAD~n -- simplechat/lambda/index.py simplechat/terraform/lambda.tf`
+		※ --source=HEAD~n：戻す元は、最新commitのnコ前　って意味
+	
+	2. `terraform.tfvars`のmodel_idを元に戻す
+		model_id = "gemini-3.5-flash-lite" → "us.amazon.nova-lite-v1:0"
+
+	3. `terraform plan -out=day7.tfplan`を実行する
+		Plan: 0 to add, 1 to change, 1 to destroy.
+
+		Changes to Outputs:
+		~ model_id                   = "gemini-3.5-flash-lite" -> "us.amazon.nova-lite-v1:0"
+
+	4. `terraform apply day7.tfplan`を実行する
+		Apply complete! Resources: 0 added, 1 changed, 1 destroyed.
+	
+	5. Webアプリにて質問をした後、`aws logs tail "/aws/lambda/$(terraform output -raw chat_lambda_function_name)" --since 10m --filter-pattern '?"Using model" ?"Bedrock response" ?REPORT'`を実行し、lambda logを確認する
+
+		2026-12-05T22:49:56.479000+00:00 2026/12/05/[$LATEST]ce50efe58d6a47b6b5029de6395ac62c Using model: us.amazon.nova-lite-v1:0
+		2026-12-05T22:49:57.418000+00:00 2026/12/05/[$LATEST]ce50efe58d6a47b6b5029de6395ac62c Bedrock response: {"output": {"message": {"content": [{"text": "ゴール直前で4位の人を抜くことができたとすると、その時点であなたは4位のすぐ後ろ、つまり5位にいました。そして、4位の選手を抜いたので、あなたがゴールするときには4位の選手の直後にいるはずです。\n\nしたがって、あなたは4位でゴールしました。"}], "role": "assistant"}}, "stopReason": "end_turn", "usage": {"inputTokens": 30, "outputTokens": 69, "totalTokens": 99, "cacheReadInputTokenCount": 0, "cacheWriteInputTokenCount": 0}}
+		2026-12-05T22:49:57.421000+00:00 2026/12/05/[$LATEST]ce50efe58d6a47b6b5029de6395ac62c REPORT RequestId: c463c19b-9229-4d1b-957e-9296ef44f6c4  Duration: 2709.27 ms     Billed Duration: 3039 ms        Memory Size: 128 MB     Max Memory Used: 90 MB  Init Duration: 329.37 ms
+
+	6. `aws secretsmanager describe-secret --secret-id simplechat/gemini-api-key --query Name --output text`を実行し、Secrets Managerを確認する
+		simplechat/gemini-api-key　なので、まだawsにAPIキーがSecrets Managerに残っている状態
+
+	7. `aws secretsmanager delete-secret --secret-id simplechat/gemini-api-key --force-delete-without-recovery`を実行する
+		これでSeacrets Managerから除かれる
+
+	8. 7を実行後、再度`aws secretsmanager describe-secret --secret-id simplechat/gemini-api-key --query Name --output text`を実行する
+		ResourceNotFoundExceptionが戻ったので、削除完了を確認した
+
+- 宿題全般について
+	全体にCopilot Chatに相談し、解説をもらいながら進めた。具体的には手順やAPI仕様の理解、コード・Terraformの変更、planの読み取り等に利用した。コードの編集は自分で行い、Copilotには相談と一部の確認コマンドを頼んだ。Terraformのplan/apply、Webアプリからの動作、LambdaログでGemini・Bedrockそれぞれのモデル名、Secrets Managerの作成と削除を確認した。
 
 ### 発展2 の記録
 
