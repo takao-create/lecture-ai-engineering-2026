@@ -92,6 +92,15 @@ def search_materials(query: str) -> str:
     # from app.retrieval import search
     from app.retrieval import add_neighbor_pages, search # 第5回 実装レベルの宿題のために変更
 
+	# 第8回の演習に対応するため、隣接ページを足さずに戻す
+
+    try:
+        return json.dumps({"results": search(query)}, ensure_ascii=False)
+    except (ValueError, FileNotFoundError, sqlite3.Error) as e:
+        return json.dumps({"error": str(e), "results": []}, ensure_ascii=False)
+    except APIError as e:
+        return json.dumps({"error": api_error_message(e.code), "results": []}, ensure_ascii=False)
+
     try:
         # return json.dumps({"results": search(query)}, ensure_ascii=False)
         return json.dumps({"results": add_neighbor_pages(search(query))}, # 第5回 実装レベルの宿題のために変更
